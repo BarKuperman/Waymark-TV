@@ -1,0 +1,21 @@
+# Gradle & Build
+.gradle/
+build/
+app/build/
+local.properties
+*.apk
+*.aab
+
+# Personal USB overrides & signing keys
+waymark_overrides.json
+*.jks
+*.keystore
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db

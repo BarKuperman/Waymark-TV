@@ -1,0 +1,19 @@
+{
+  "devices": {
+    "Pixel 8 Pro": "Alex - Pixel 8 Pro",
+    "iPhone 15 Pro": "Sam - iPhone 15 Pro",
+    "ILCE-7M4": "Camera - Sony A7 IV"
+  },
+  "folders": {
+    "Old Scans": {
+      "location": "Rome, Italy"
+    }
+  },
+  "files": {
+    "IMG_0001.JPG": {
+      "location": "Kyoto, Japan",
+      "date": "Oct 12, 2024",
+      "device": "Camera - Sony A7 IV"
+    }
+  }
+}

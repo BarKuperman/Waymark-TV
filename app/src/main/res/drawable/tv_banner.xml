@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="320dp"
+    android:height="180dp"
+    android:viewportWidth="320"
+    android:viewportHeight="180">
+    <path
+        android:fillColor="#0B0F17"
+        android:pathData="M0,0h320v180h-320z" />
+    <path
+        android:fillColor="#141C2B"
+        android:pathData="M16,16L304,16A12,12 0,0 1,316 28L316,152A12,12 0,0 1,304 164L16,164A12,12 0,0 1,4 152L4,28A12,12 0,0 1,16 16Z" />
+    <!-- Location pin emblem -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M90,48C74.5,48 62,60.5 62,76C62,97 90,128 90,128C90,128 118,97 118,76C118,60.5 105.5,48 90,48ZM90,87A11,11 0,1 1,90 65A11,11 0,1 1,90 87Z" />
+    <!-- Minimalist mountain/frame accent bars -->
+    <path
+        android:fillColor="#E2E8F0"
+        android:pathData="M144,72h124v8h-124z" />
+    <path
+        android:fillColor="#94A3B8"
+        android:pathData="M144,92h88v6h-88z" />
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M144,108h52v5h-52z" />
+</vector>
