@@ -45,11 +45,12 @@ Works the same way in both **Screensaver Mode** and the **App**:
 }
 ```
 
-### 2. Build & Install on Android TV
-Requires **JDK 17+** and the **Android SDK**:
+### 2. Install on Android TV
+Download the latest APK from **Releases**, or build it yourself (requires **JDK 17+** and the **Android SDK**):
 
 ```bash
-./gradlew assembleRelease
+./gradlew assembleRelease   # ~3 MB minified release APK
+# or ./gradlew assembleDebug for local debugging
 ```
 
 Enable **Developer Options → USB / Network Debugging** on your Android TV box, then install and set Waymark as your screensaver via ADB:
