@@ -5,14 +5,24 @@ import android.graphics.Color
 import android.service.dreams.DreamService
 import android.view.KeyEvent
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.WindowManager
 import android.widget.FrameLayout
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.setViewTreeLifecycleOwner
 import androidx.lifecycle.setViewTreeViewModelStoreOwner
 import androidx.savedstate.setViewTreeSavedStateRegistryOwner
@@ -21,15 +31,25 @@ import com.waymark.tv.data.prefs.WaymarkSettings
 import com.waymark.tv.playback.SlideshowController
 import com.waymark.tv.render.WaymarkPhotoSurfaceView
 import com.waymark.tv.ui.MainActivity
+import com.waymark.tv.ui.overlay.LocationTagSheet
 import com.waymark.tv.ui.overlay.QuickSettingsSheet
 import com.waymark.tv.ui.overlay.SlideshowOverlay
+import com.waymark.tv.ui.overlay.TagSheetBackDelegate
+import com.waymark.tv.ui.theme.WaymarkColors
 import com.waymark.tv.ui.theme.WaymarkTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+
+private enum class DreamOverlayMode {
+    NONE,
+    QUICK_SETTINGS,
+    TAG_LOCATION
+}
 
 /**
  * Android TV System Screensaver (DreamService).
@@ -38,7 +58,7 @@ import kotlinx.coroutines.launch
  *  - DPAD_LEFT / DPAD_RIGHT : Previous / Next photo
  *  - DPAD_CENTER / ENTER / PLAY_PAUSE : Pause / Resume
  *  - DPAD_UP : Toggle filename & GPS details
- *  - DPAD_DOWN : Open Quick Settings drawer live over the current photo
+ *  - DPAD_DOWN : Open Quick Settings & Tag Location drawer live over the current photo
  *  - BACK / HOME (when drawer closed) : Exit screensaver immediately
  */
 class WaymarkDreamService : DreamService() {
@@ -49,13 +69,22 @@ class WaymarkDreamService : DreamService() {
     private var controller: SlideshowController? = null
     private val settingsFlow = MutableStateFlow(WaymarkSettings())
     private val showDebugInfoFlow = MutableStateFlow(false)
-    private val showQuickSettingsFlow = MutableStateFlow(false)
+    private val overlayModeFlow = MutableStateFlow(DreamOverlayMode.NONE)
+    private val toastMessageFlow = MutableStateFlow<String?>(null)
+    private val tagBackDelegate = TagSheetBackDelegate()
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
         isInteractive = true
         isFullscreen = true
         isScreenBright = true
+
+        // Allow Android TV's on-screen keyboard (IME) to show when typing in LocationTagSheet
+        window?.clearFlags(
+            WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+        )
+        window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_PAN)
 
         val owner = DreamLifecycleOwner().also {
             it.performCreate()
@@ -70,6 +99,7 @@ class WaymarkDreamService : DreamService() {
 
         val container = WaymarkApp.containerOf(this)
         val prefs = container.preferences
+        val tagRepository = container.locationTagRepository
         val photoSurface = WaymarkPhotoSurfaceView(this).also { surfaceView = it }
 
         val slideshowController = container.createSlideshowController(
@@ -89,7 +119,19 @@ class WaymarkDreamService : DreamService() {
                     val uiState by slideshowController.uiState.collectAsState()
                     val settings by settingsFlow.collectAsState()
                     val showDebugInfo by showDebugInfoFlow.collectAsState()
-                    val showQuickSettings by showQuickSettingsFlow.collectAsState()
+                    val overlayMode by overlayModeFlow.collectAsState()
+                    val toastMsg by toastMessageFlow.collectAsState()
+
+                    LaunchedEffect(overlayMode) {
+                        slideshowController.setMenuOpen(overlayMode != DreamOverlayMode.NONE)
+                    }
+
+                    LaunchedEffect(toastMsg) {
+                        if (toastMsg != null) {
+                            delay(3_500L)
+                            toastMessageFlow.value = null
+                        }
+                    }
 
                     Box(modifier = Modifier.fillMaxSize()) {
                         SlideshowOverlay(
@@ -99,9 +141,34 @@ class WaymarkDreamService : DreamService() {
                             showDebugInfo = showDebugInfo
                         )
 
-                        if (showQuickSettings) {
-                            QuickSettingsSheet(
+                        if (toastMsg != null) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopCenter)
+                                    .padding(top = 24.dp)
+                                    .background(WaymarkColors.GlassPanel, RoundedCornerShape(999.dp))
+                                    .padding(horizontal = 18.dp, vertical = 8.dp)
+                            ) {
+                                Text(
+                                    text = toastMsg!!,
+                                    color = WaymarkColors.Success,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+
+                        when (overlayMode) {
+                            DreamOverlayMode.NONE -> Unit
+
+                            DreamOverlayMode.QUICK_SETTINGS -> QuickSettingsSheet(
                                 settings = settings,
+                                currentSlide = uiState.currentSlide,
+                                onOpenTagLocation = {
+                                    if (uiState.currentSlide != null) {
+                                        overlayModeFlow.value = DreamOverlayMode.TAG_LOCATION
+                                    }
+                                },
                                 onSlideDurationChange = { sec ->
                                     dreamScope?.launch { prefs.setSlideDurationSeconds(sec) }
                                 },
@@ -130,7 +197,7 @@ class WaymarkDreamService : DreamService() {
                                     dreamScope?.launch { prefs.setShowClock(enabled) }
                                 },
                                 onOpenFullSettings = {
-                                    showQuickSettingsFlow.value = false
+                                    overlayModeFlow.value = DreamOverlayMode.NONE
                                     val intent = Intent(this@WaymarkDreamService, MainActivity::class.java).apply {
                                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                                         putExtra(MainActivity.EXTRA_OPEN_SETTINGS, true)
@@ -138,8 +205,33 @@ class WaymarkDreamService : DreamService() {
                                     runCatching { startActivity(intent) }
                                     finish()
                                 },
-                                onClose = { showQuickSettingsFlow.value = false }
+                                onClose = { overlayModeFlow.value = DreamOverlayMode.NONE }
                             )
+
+                            DreamOverlayMode.TAG_LOCATION -> {
+                                val activeSlide = uiState.currentSlide
+                                if (activeSlide != null) {
+                                    LocationTagSheet(
+                                        slide = activeSlide,
+                                        controller = slideshowController,
+                                        repository = tagRepository,
+                                        backDelegate = tagBackDelegate,
+                                        onTagApplied = { result ->
+                                            overlayModeFlow.value = DreamOverlayMode.NONE
+                                            val where = if (result.savedToUsb) "Saved to USB + TV" else "Saved on TV"
+                                            toastMessageFlow.value = if (result.appliedLocation != null) {
+                                                val plural = if (result.updatedCount == 1) "photo" else "photos"
+                                                "Tagged ${result.updatedCount} $plural → ${result.appliedLocation} · $where"
+                                            } else {
+                                                "Manual location tag removed · $where"
+                                            }
+                                        },
+                                        onBack = { overlayModeFlow.value = DreamOverlayMode.QUICK_SETTINGS }
+                                    )
+                                } else {
+                                    overlayModeFlow.value = DreamOverlayMode.QUICK_SETTINGS
+                                }
+                            }
                         }
                     }
                 }
@@ -157,13 +249,21 @@ class WaymarkDreamService : DreamService() {
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val code = event.keyCode
+        val mode = overlayModeFlow.value
 
-        // When Quick Settings drawer is open, let Compose handle D-pad navigation & OK;
-        // Back/Escape closes the drawer without exiting the screensaver.
-        if (showQuickSettingsFlow.value) {
+        // When Quick Settings or Tag Location is open, delegate D-pad & typing to Compose;
+        // Back steps out cleanly without exiting the screensaver.
+        if (mode != DreamOverlayMode.NONE) {
             if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
                 if (event.action == KeyEvent.ACTION_DOWN) {
-                    showQuickSettingsFlow.value = false
+                    if (mode == DreamOverlayMode.TAG_LOCATION) {
+                        val consumedBySubStep = tagBackDelegate.handleBack?.invoke() == true
+                        if (!consumedBySubStep) {
+                            overlayModeFlow.value = DreamOverlayMode.QUICK_SETTINGS
+                        }
+                    } else {
+                        overlayModeFlow.value = DreamOverlayMode.NONE
+                    }
                 }
                 return true
             }
@@ -193,14 +293,13 @@ class WaymarkDreamService : DreamService() {
                         showDebugInfoFlow.value = !showDebugInfoFlow.value
                     }
                     KeyEvent.KEYCODE_DPAD_DOWN -> {
-                        showQuickSettingsFlow.value = true
+                        overlayModeFlow.value = DreamOverlayMode.QUICK_SETTINGS
                     }
                 }
             }
             return true
         }
 
-        // Let volume buttons adjust TV audio without exiting the screensaver
         if (code == KeyEvent.KEYCODE_VOLUME_UP ||
             code == KeyEvent.KEYCODE_VOLUME_DOWN ||
             code == KeyEvent.KEYCODE_VOLUME_MUTE
@@ -208,7 +307,6 @@ class WaymarkDreamService : DreamService() {
             return super.dispatchKeyEvent(event)
         }
 
-        // Any other button (Back, Home, Menu, Channel, etc.) exits the screensaver immediately
         if (event.action == KeyEvent.ACTION_DOWN) {
             finish()
         }
@@ -240,7 +338,7 @@ class WaymarkDreamService : DreamService() {
     }
 
     override fun onDreamingStopped() {
-        showQuickSettingsFlow.value = false
+        overlayModeFlow.value = DreamOverlayMode.NONE
         controller?.stop()
         surfaceView?.releaseGlResources()
         surfaceView?.onPause()

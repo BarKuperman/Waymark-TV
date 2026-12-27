@@ -76,9 +76,14 @@ class PhotoIndexer(
             for (file in toScan) {
                 val entity = ExifMetadataReader.read(file)
                 if (entity != null) {
-                    // Preserve lastShownAt if file was updated in place
-                    val preservedShownAt = existing[file.absolutePath]?.lastShownAt ?: 0L
-                    batch.add(entity.copy(lastShownAt = preservedShownAt))
+                    // Preserve lastShownAt and manualLocation if file was updated in place
+                    val prev = existing[file.absolutePath]
+                    batch.add(
+                        entity.copy(
+                            lastShownAt = prev?.lastShownAt ?: 0L,
+                            manualLocation = prev?.manualLocation
+                        )
+                    )
                 }
                 processed++
                 if (batch.size >= 80) {

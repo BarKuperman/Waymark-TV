@@ -6,8 +6,10 @@ import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import com.waymark.tv.data.db.WaymarkDatabase
 import com.waymark.tv.data.geo.AndroidGeocoderProvider
+import com.waymark.tv.data.geo.LocationTagRepository
 import com.waymark.tv.data.geo.NominatimClient
 import com.waymark.tv.data.geo.OfflineCityIndex
+import com.waymark.tv.data.geo.PhotonPlaceSearcher
 import com.waymark.tv.data.geo.RoomGeoCacheStorage
 import com.waymark.tv.data.geo.ThreeTierGeocoder
 import com.waymark.tv.data.prefs.WaymarkPreferences
@@ -22,12 +24,24 @@ class AppContainer(private val appContext: Context) {
     val usbVolumeScanner: UsbVolumeScanner by lazy { UsbVolumeScanner(appContext) }
     val photoIndexer: PhotoIndexer by lazy { PhotoIndexer(database.photoDao()) }
 
+    val offlineCityIndex: OfflineCityIndex by lazy { OfflineCityIndex(appContext) }
+
     val geocoder: ThreeTierGeocoder by lazy {
         ThreeTierGeocoder(
             cache = RoomGeoCacheStorage(database.geoCacheDao()),
             primaryOnline = AndroidGeocoderProvider(appContext),
             secondaryOnline = NominatimClient(),
-            offlineFallback = OfflineCityIndex(appContext),
+            offlineFallback = offlineCityIndex,
+            isNetworkAvailable = { checkNetworkAvailable(appContext) }
+        )
+    }
+
+    val locationTagRepository: LocationTagRepository by lazy {
+        LocationTagRepository(
+            photoDao = database.photoDao(),
+            geoCacheDao = database.geoCacheDao(),
+            photonSearcher = PhotonPlaceSearcher(),
+            offlineCityIndex = offlineCityIndex,
             isNetworkAvailable = { checkNetworkAvailable(appContext) }
         )
     }

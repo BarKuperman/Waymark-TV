@@ -32,6 +32,8 @@ data class PhotoEntity(
     val rawDeviceModel: String? = null,
     /** Normalized generic camera/phone name from EXIF Make + Model. */
     val deviceName: String?,
+    /** Optional manually tagged location (mirrored to USB waymark_overrides.json). */
+    val manualLocation: String? = null,
     val lastShownAt: Long = 0L
 )
 

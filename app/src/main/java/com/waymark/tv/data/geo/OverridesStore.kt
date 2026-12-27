@@ -6,7 +6,15 @@ import java.io.File
 data class MetadataOverride(
     val location: String? = null,
     val dateLabel: String? = null,
-    val deviceName: String? = null
+    val deviceName: String? = null,
+    val latitude: Double? = null,
+    val longitude: Double? = null
+)
+
+data class FileLocationUpdate(
+    val location: String?,
+    val latitude: Double? = null,
+    val longitude: Double? = null
 )
 
 /**
@@ -40,7 +48,9 @@ class OverridesStore(
         return MetadataOverride(
             location = byFile?.location ?: byFolder?.location,
             dateLabel = byFile?.dateLabel ?: byFolder?.dateLabel,
-            deviceName = byFile?.deviceName ?: byFolder?.deviceName
+            deviceName = byFile?.deviceName ?: byFolder?.deviceName,
+            latitude = byFile?.latitude ?: byFolder?.latitude,
+            longitude = byFile?.longitude ?: byFolder?.longitude
         )
     }
 
@@ -107,7 +117,9 @@ class OverridesStore(
                 map[key.lowercase()] = MetadataOverride(
                     location = item.optString("location").takeIf { it.isNotBlank() },
                     dateLabel = item.optString("date").takeIf { it.isNotBlank() },
-                    deviceName = item.optString("device").takeIf { it.isNotBlank() }
+                    deviceName = item.optString("device").takeIf { it.isNotBlank() },
+                    latitude = if (item.has("lat")) item.optDouble("lat").takeIf { !it.isNaN() } else null,
+                    longitude = if (item.has("lon")) item.optDouble("lon").takeIf { !it.isNaN() } else null
                 )
             }
             return map
@@ -125,6 +137,95 @@ class OverridesStore(
                 }
             }
             return map
+        }
+
+        /**
+         * Atomically updates `"files"[fileName]["location"]` in [targetFile] while preserving
+         * all existing `"devices"`, `"folders"`, and unrelated file metadata untouched.
+         * Passing `null` or blank clears the location override for that file.
+         *
+         * Returns `true` if successfully written to USB, `false` if storage is read-only/unavailable.
+         */
+        fun upsertFileLocations(targetFile: File, updates: Map<String, String?>): Boolean {
+            return upsertFileLocationEntries(
+                targetFile = targetFile,
+                updates = updates.mapValues { FileLocationUpdate(it.value) }
+            )
+        }
+
+        fun upsertFileLocationEntries(
+            targetFile: File,
+            updates: Map<String, FileLocationUpdate>
+        ): Boolean {
+            if (updates.isEmpty()) return true
+            return runCatching {
+                val parent = targetFile.parentFile ?: return@runCatching false
+                if (!parent.exists() || !parent.canWrite()) return@runCatching false
+
+                val root = if (targetFile.exists() && targetFile.isFile && targetFile.canRead()) {
+                    runCatching { JSONObject(targetFile.readText(Charsets.UTF_8)) }
+                        .getOrDefault(JSONObject())
+                } else {
+                    JSONObject()
+                }
+
+                val filesObj = root.optJSONObject("files") ?: JSONObject().also {
+                    root.put("files", it)
+                }
+
+                val existingKeyByLower = HashMap<String, String>()
+                val existingKeys = filesObj.keys()
+                while (existingKeys.hasNext()) {
+                    val k = existingKeys.next()
+                    existingKeyByLower[k.lowercase()] = k
+                }
+
+                for ((fileName, update) in updates) {
+                    val cleanName = fileName.trim()
+                    if (cleanName.isEmpty()) continue
+                    val canonicalKey = existingKeyByLower[cleanName.lowercase()] ?: cleanName
+                    val trimmedLoc = update.location?.trim()?.takeIf { it.isNotEmpty() }
+
+                    val entry = filesObj.optJSONObject(canonicalKey) ?: JSONObject()
+                    if (trimmedLoc != null) {
+                        entry.put("location", trimmedLoc)
+                        if (update.latitude != null && update.longitude != null) {
+                            entry.put("lat", update.latitude)
+                            entry.put("lon", update.longitude)
+                        }
+                        filesObj.put(canonicalKey, entry)
+                        existingKeyByLower[cleanName.lowercase()] = canonicalKey
+                    } else {
+                        entry.remove("location")
+                        entry.remove("lat")
+                        entry.remove("lon")
+                        if (entry.length() == 0) {
+                            filesObj.remove(canonicalKey)
+                            existingKeyByLower.remove(cleanName.lowercase())
+                        } else {
+                            filesObj.put(canonicalKey, entry)
+                        }
+                    }
+                }
+
+                val serialized = root.toString(2) + "\n"
+                val tmpFile = File(parent, "${targetFile.name}.tmp")
+                tmpFile.writeText(serialized, Charsets.UTF_8)
+                val renamed = if (targetFile.exists()) {
+                    tmpFile.renameTo(targetFile) || run {
+                        targetFile.writeText(serialized, Charsets.UTF_8)
+                        tmpFile.delete()
+                        true
+                    }
+                } else {
+                    tmpFile.renameTo(targetFile) || run {
+                        targetFile.writeText(serialized, Charsets.UTF_8)
+                        tmpFile.delete()
+                        true
+                    }
+                }
+                renamed
+            }.getOrDefault(false)
         }
     }
 }

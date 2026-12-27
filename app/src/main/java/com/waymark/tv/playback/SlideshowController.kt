@@ -52,8 +52,16 @@ class SlideshowController(
     private var deck: SlideDeckEngine? = null
     private var activePhotos: List<PhotoEntity> = emptyList()
     private var activeSlide: Slide? = null
+    private var activeFolderPath: String? = null
+    private var activeUsbRootPath: String? = null
+    @Volatile
+    private var isMenuOpen: Boolean = false
     private var overridesStore: OverridesStore = OverridesStore()
     private var activeSettings: WaymarkSettings = WaymarkSettings()
+
+    val currentOverridesStore: OverridesStore get() = overridesStore
+    val currentFolderPath: String? get() = activeFolderPath
+    val currentUsbRootPath: String? get() = activeUsbRootPath
     private var playbackJob: Job? = null
     private var prefetchJob: Job? = null
     private var controllerScope: CoroutineScope? = null
@@ -75,9 +83,11 @@ class SlideshowController(
                 return@launch
             }
 
+            activeFolderPath = folder
+            activeUsbRootPath = usbVolumeScanner.getPreferredUsbRoot()?.path
             overridesStore = OverridesStore.loadFromFolder(
                 folderPath = folder,
-                volumeRootPath = usbVolumeScanner.getPreferredUsbRoot()?.path
+                volumeRootPath = activeUsbRootPath
             )
 
             var photos = photoDao.getAll().filter { File(it.path).exists() }
@@ -115,7 +125,7 @@ class SlideshowController(
             elapsedMsSinceSlide.set(0L)
             while (isActive) {
                 delay(tickMs)
-                if (_uiState.value.isPaused) continue
+                if (_uiState.value.isPaused || isMenuOpen) continue
                 val elapsed = elapsedMsSinceSlide.addAndGet(tickMs)
                 if (elapsed >= activeSettings.slideDurationSeconds * 1000L) {
                     elapsedMsSinceSlide.set(0L)
@@ -174,6 +184,57 @@ class SlideshowController(
                     val resolved = resolveSlideMetadata(current)
                     _uiState.value = _uiState.value.copy(currentSlide = resolved)
                 }
+            }
+        }
+    }
+
+    /**
+     * Auto-pauses the automatic slide advance timer while Quick Settings or Tag Location
+     * is open, without changing the user's manual pause toggle state.
+     */
+    fun setMenuOpen(open: Boolean) {
+        isMenuOpen = open
+        if (!open) {
+            // Give the user breathing room after closing a menu
+            elapsedMsSinceSlide.set(0L)
+        }
+    }
+
+    /**
+     * Refreshes the in-memory overrides, photo entities, and active HUD immediately after
+     * tagging one or more photos — without interrupting or reloading the 4K OpenGL texture.
+     */
+    fun onLocationTagged(updatedPaths: Set<String>, newLocation: String?) {
+        val scope = controllerScope ?: return
+        scope.launch(Dispatchers.IO) {
+            overridesStore = OverridesStore.loadFromFolder(
+                folderPath = activeFolderPath,
+                volumeRootPath = activeUsbRootPath
+            )
+            if (updatedPaths.isNotEmpty()) {
+                activePhotos = activePhotos.map { entity ->
+                    if (entity.path in updatedPaths) entity.copy(manualLocation = newLocation)
+                    else entity
+                }
+            }
+            val current = activeSlide
+            if (current != null) {
+                val updatedSlide = when (current) {
+                    is Slide.Single -> if (current.photo.path in updatedPaths) {
+                        Slide.Single(current.photo.copy(manualLocation = newLocation))
+                    } else current
+                    is Slide.Paired -> Slide.Paired(
+                        left = if (current.left.path in updatedPaths) {
+                            current.left.copy(manualLocation = newLocation)
+                        } else current.left,
+                        right = if (current.right.path in updatedPaths) {
+                            current.right.copy(manualLocation = newLocation)
+                        } else current.right
+                    )
+                }
+                activeSlide = updatedSlide
+                val resolved = resolveSlideMetadata(updatedSlide)
+                _uiState.value = _uiState.value.copy(currentSlide = resolved)
             }
         }
     }
@@ -319,11 +380,13 @@ class SlideshowController(
 
     private suspend fun resolvePhotoInfo(photo: PhotoEntity): PhotoDisplayInfo {
         val override = overridesStore.resolve(photo.fileName, photo.folderName)
-        val location = override?.location ?: run {
-            val lat = photo.latitude
-            val lon = photo.longitude
-            if (lat != null && lon != null) geocoder.resolve(lat, lon) else null
-        }
+        val location = override?.location
+            ?: photo.manualLocation?.takeIf { it.isNotBlank() }
+            ?: run {
+                val lat = photo.latitude
+                val lon = photo.longitude
+                if (lat != null && lon != null) geocoder.resolve(lat, lon) else null
+            }
         val dateLabel = override?.dateLabel ?: PhotoDisplayInfo.formatDate(photo.takenAtEpochMs)
         val deviceName = override?.deviceName ?: DeviceNameFormatter.resolveDisplayName(
             rawModel = photo.rawDeviceModel,
@@ -342,8 +405,8 @@ class SlideshowController(
             dateLabel = dateLabel,
             locationLabel = location,
             deviceName = deviceName,
-            latitude = photo.latitude,
-            longitude = photo.longitude
+            latitude = photo.latitude ?: override?.latitude,
+            longitude = photo.longitude ?: override?.longitude
         )
     }
 

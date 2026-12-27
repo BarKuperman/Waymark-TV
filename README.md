@@ -21,7 +21,7 @@ Works the same way in both **Screensaver Mode** and the **App**:
 - **◀ / ▶** — Previous / Next photo
 - **OK / Play-Pause** — Pause or resume
 - **▲ Up** — Show or hide filename & GPS info
-- **▼ Down** — Open **Quick Settings** right over the photo (change speed, shuffle, layout, or overlays live)
+- **▼ Down** — Open **Quick Settings** right over the photo (tag a photo's location — or all untagged photos from the same day — or change speed, shuffle, layout, and overlays live)
 - **Back** — Close Quick Settings, or exit the screensaver
 
 ## Quick Setup

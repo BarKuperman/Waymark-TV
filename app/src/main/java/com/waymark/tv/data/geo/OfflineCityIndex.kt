@@ -79,6 +79,64 @@ class OfflineCityIndex(
         return if (exactKm <= maxDistanceKm) labels[bestIdx] else null
     }
 
+    /**
+     * Fast case-insensitive autocomplete search across all loaded cities (~31,871 entries).
+     * Ranks prefix matches first, followed by substring matches, deduplicated and capped at [limit].
+     */
+    suspend fun search(query: String, limit: Int = 12): List<String> {
+        return searchPlaces(query, limit).map { it.displayName }
+    }
+
+    /**
+     * Same fast offline search returning [PlaceSearchResult] with real city coordinates.
+     */
+    suspend fun searchPlaces(query: String, limit: Int = 8): List<PlaceSearchResult> {
+        val cleaned = query.trim()
+        if (cleaned.length < 2 || limit <= 0) return emptyList()
+        ensureLoaded()
+        if (labels.isEmpty()) return emptyList()
+
+        val prefixMatches = LinkedHashMap<String, PlaceSearchResult>(limit)
+        val containsMatches = LinkedHashMap<String, PlaceSearchResult>(limit)
+
+        for (i in labels.indices) {
+            val label = labels[i]
+            val key = label.lowercase()
+            if (label.startsWith(cleaned, ignoreCase = true)) {
+                if (key !in prefixMatches) {
+                    prefixMatches[key] = PlaceSearchResult(
+                        displayName = label,
+                        subtitle = "Offline city index",
+                        category = "City",
+                        latitude = lats[i].toDouble(),
+                        longitude = lons[i].toDouble(),
+                        fromOnline = false
+                    )
+                }
+                if (prefixMatches.size >= limit) break
+            } else if (containsMatches.size < limit && label.contains(cleaned, ignoreCase = true)) {
+                if (key !in containsMatches && key !in prefixMatches) {
+                    containsMatches[key] = PlaceSearchResult(
+                        displayName = label,
+                        subtitle = "Offline city index",
+                        category = "City",
+                        latitude = lats[i].toDouble(),
+                        longitude = lons[i].toDouble(),
+                        fromOnline = false
+                    )
+                }
+            }
+        }
+
+        val combined = ArrayList<PlaceSearchResult>(limit)
+        combined.addAll(prefixMatches.values)
+        for ((k, item) in containsMatches) {
+            if (combined.size >= limit) break
+            if (k !in prefixMatches) combined.add(item)
+        }
+        return combined
+    }
+
     private suspend fun ensureLoaded() {
         if (loaded) return
         loadMutex.withLock {
