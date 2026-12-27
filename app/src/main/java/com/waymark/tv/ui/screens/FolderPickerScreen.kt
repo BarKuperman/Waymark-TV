@@ -21,8 +21,6 @@ import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material.icons.rounded.Usb
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,7 +35,9 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.Border
 import androidx.tv.material3.ClickableSurfaceDefaults
 import androidx.tv.material3.ExperimentalTvMaterial3Api
+import androidx.tv.material3.Icon
 import androidx.tv.material3.Surface
+import androidx.tv.material3.Text
 import com.waymark.tv.ui.MainUiState
 import com.waymark.tv.ui.MainViewModel
 import com.waymark.tv.ui.theme.WaymarkColors
@@ -188,7 +188,9 @@ fun FolderPickerScreen(
                     shape = ClickableSurfaceDefaults.shape(RoundedCornerShape(999.dp)),
                     colors = ClickableSurfaceDefaults.colors(
                         containerColor = WaymarkColors.SurfaceGlass,
-                        focusedContainerColor = WaymarkColors.SurfaceElevated
+                        contentColor = WaymarkColors.TextPrimary,
+                        focusedContainerColor = WaymarkColors.SurfaceElevated,
+                        focusedContentColor = Color.White
                     ),
                     border = ClickableSurfaceDefaults.border(
                         border = Border(BorderStroke(1.dp, WaymarkColors.BorderSubtle)),

@@ -6,8 +6,9 @@ local.properties
 *.apk
 *.aab
 
-# Personal USB overrides & signing keys
+# Personal USB overrides, local notes & signing keys
 waymark_overrides.json
+*.local.md
 *.jks
 *.keystore
 

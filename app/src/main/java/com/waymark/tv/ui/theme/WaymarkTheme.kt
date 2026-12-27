@@ -17,6 +17,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.MaterialTheme as ComposeMaterialTheme
+import androidx.compose.material3.darkColorScheme as composeDarkColorScheme
 import androidx.tv.material3.ExperimentalTvMaterial3Api
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.darkColorScheme
@@ -57,13 +59,28 @@ private val WaymarkColorScheme = darkColorScheme(
     onSurfaceVariant = WaymarkColors.TextSecondary
 )
 
+private val ComposeWaymarkColorScheme = composeDarkColorScheme(
+    primary = WaymarkColors.Accent,
+    onPrimary = WaymarkColors.AccentText,
+    secondary = WaymarkColors.Accent,
+    onSecondary = WaymarkColors.AccentText,
+    background = WaymarkColors.Background,
+    onBackground = WaymarkColors.TextPrimary,
+    surface = WaymarkColors.Surface,
+    onSurface = WaymarkColors.TextPrimary,
+    surfaceVariant = WaymarkColors.SurfaceElevated,
+    onSurfaceVariant = WaymarkColors.TextSecondary
+)
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun WaymarkTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = WaymarkColorScheme,
-        content = content
-    )
+    ComposeMaterialTheme(colorScheme = ComposeWaymarkColorScheme) {
+        MaterialTheme(
+            colorScheme = WaymarkColorScheme,
+            content = content
+        )
+    }
 }
 
 /**

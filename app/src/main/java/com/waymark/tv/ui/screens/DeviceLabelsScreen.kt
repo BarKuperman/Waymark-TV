@@ -217,6 +217,8 @@ fun DeviceLabelsScreen(
                         colors = OutlinedTextFieldDefaults.colors(
                             focusedTextColor = WaymarkColors.TextPrimary,
                             unfocusedTextColor = WaymarkColors.TextPrimary,
+                            focusedLabelColor = WaymarkColors.Accent,
+                            unfocusedLabelColor = WaymarkColors.TextSecondary,
                             focusedBorderColor = WaymarkColors.Accent,
                             unfocusedBorderColor = WaymarkColors.BorderSubtle
                         ),
