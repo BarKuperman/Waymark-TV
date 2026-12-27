@@ -484,7 +484,9 @@ fun LocationTagSheet(
                                 )
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 18.dp),
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .padding(horizontal = 18.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
                                     Icon(
@@ -538,7 +540,9 @@ fun LocationTagSheet(
                                 )
                             ) {
                                 Column(
-                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .padding(horizontal = 14.dp, vertical = 6.dp),
                                     verticalArrangement = Arrangement.Center
                                 ) {
                                     Text(
@@ -583,7 +587,9 @@ fun LocationTagSheet(
                                     )
                                 ) {
                                     Row(
-                                        modifier = Modifier.padding(horizontal = 14.dp),
+                                        modifier = Modifier
+                                            .fillMaxHeight()
+                                            .padding(horizontal = 14.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Icon(
@@ -769,7 +775,9 @@ fun LocationTagSheet(
                                 )
                             ) {
                                 Box(
-                                    modifier = Modifier.padding(horizontal = 16.dp),
+                                    modifier = Modifier
+                                        .fillMaxHeight()
+                                        .padding(horizontal = 16.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
